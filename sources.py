@@ -494,7 +494,7 @@ def parse_kugou(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-# ============ 注册表：网页层按这个顺序展示 9 个平台 ============
+# ============ 注册表：网页层按这个顺序展示 9 个榜单（来自 7 个平台） ============
 
 SOURCES: list[dict[str, Any]] = [
     {

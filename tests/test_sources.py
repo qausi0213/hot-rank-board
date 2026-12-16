@@ -322,7 +322,7 @@ class TestParseKugou(unittest.TestCase):
 
 
 class TestSourcesRegistry(unittest.TestCase):
-    """注册表：9 个平台、key 唯一、每个平台字段齐全."""
+    """注册表：9 个榜单、key 唯一、每个榜单字段齐全."""
 
     def test_registry_complete(self):
         self.assertEqual(len(SOURCES), 9)

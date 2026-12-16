@@ -147,8 +147,23 @@ def find_port(start: int = DEFAULT_PORT, end: int = 8020) -> int:
     raise RuntimeError(f"{start}-{end - 1} 端口都被占用，请关闭占用端口的程序后重试")
 
 
+def find_browser_exe() -> str | None:
+    """找本机可用的 Edge / Chrome 程序路径（直接启动浏览器，不依赖系统 URL 关联）."""
+    candidates = [  # 按常见安装位置依次找
+        os.path.expandvars(r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
+        os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"),
+        os.path.expandvars(r"%LocalAppData%\Google\Chrome\Application\chrome.exe"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return None
+
+
 def open_browser_when_ready(url: str, port: int, timeout: float = 10.0) -> None:
-    """等端口真正能连上后再用系统默认浏览器打开看板（最多等 timeout 秒）."""
+    """等端口真正能连上后再打开看板（最多等 timeout 秒），多种打开方式兜底."""
     deadline = time.time() + timeout
     while time.time() < deadline:  # 轮询：服务启动需要一点时间，没就绪就继续等
         try:
@@ -156,10 +171,20 @@ def open_browser_when_ready(url: str, port: int, timeout: float = 10.0) -> None:
                 break  # 能连上端口 → 服务已就绪
         except OSError:
             time.sleep(0.2)
-    openers = [  # 按可靠性依次尝试三种打开方式
-        lambda: webbrowser.open_new_tab(url),  # 方式 1：Python 标准库 webbrowser
-        lambda: os.startfile(url),  # 方式 2：Windows 系统默认打开方式（返回 None 视为成功）
-        lambda: subprocess.Popen(["cmd", "/c", "start", "", url]),  # 方式 3：cmd start 兜底
+    openers = []  # 打开的尝试列表，按可靠性从高到低排列
+    browser = find_browser_exe()  # 方式 1：直接让 Edge / Chrome 开一个新窗口（不经过系统关联，最稳）
+    if browser:
+        openers.append(
+            lambda: subprocess.Popen(
+                [browser, "--new-window", url],
+                stdout=subprocess.DEVNULL,  # 不占用当前窗口的输出
+                stderr=subprocess.DEVNULL,
+            )
+        )
+    openers += [  # 方式 2~4：系统默认方式兜底
+        lambda: webbrowser.open_new_tab(url),  # Python 标准库 webbrowser
+        lambda: os.startfile(url),  # Windows 系统默认打开方式（返回 None 视为成功）
+        lambda: subprocess.Popen(["cmd", "/c", "start", "", url]),  # cmd start 兜底
     ]
     for opener in openers:
         try:

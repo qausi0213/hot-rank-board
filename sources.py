@@ -1,6 +1,6 @@
 """多平台热榜抓取与归一化模块.
 
-负责从 8 个公开榜单接口抓取数据，并统一成同一种条目格式：
+负责从 9 个公开榜单接口抓取数据，并统一成同一种条目格式：
     {"rank": int, "title": str, "url": str, "metric_value": int|float, "subtitle": str,
      "cover": str, "desc": str}
 
@@ -429,7 +429,72 @@ def parse_netease(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-# ============ 注册表：网页层按这个顺序展示 8 个平台 ============
+# ============ 9. 酷狗飙升榜 ============
+
+KUGOU_RANK_URL = "https://m.kugou.com/rank/info/"
+KUGOU_RANK_ID = 6666  # 酷狗飙升榜的固定榜单 ID
+KUGOU_PAGE_SIZE = 30  # 接口每页固定返回 30 条
+
+
+def fetch_raw_kugou() -> Any:
+    """按页请求酷狗飙升榜（每页 30 条），合并成一个歌曲列表返回."""
+    songs: list[dict[str, Any]] = []
+    page = 1
+    while len(songs) < MAX_ITEMS and page <= 5:
+        data = _get_json(
+            KUGOU_RANK_URL,
+            params={"rankid": KUGOU_RANK_ID, "page": page, "json": "true"},
+            headers={"Referer": "https://m.kugou.com/"},
+        )
+        chunk = ((data or {}).get("songs") or {}).get("list") or []
+        if not chunk:
+            break
+        songs.extend(x for x in chunk if isinstance(x, dict))
+        page += 1
+    return songs
+
+
+def parse_kugou(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """解析酷狗飙升榜：前 50 条，指标=排名，附加信息=歌手，简介=专辑名."""
+    out: list[dict[str, Any]] = []
+    for x in (raw or [])[:MAX_ITEMS]:
+        if not isinstance(x, dict):
+            continue
+        filename = str(x.get("filename") or "")
+        title = str(x.get("songname") or "").strip()  # 歌名
+        singer_fallback = ""
+        if " - " in filename:  # 接口里 filename 是「歌手 - 歌名」
+            head, tail = filename.split(" - ", 1)
+            singer_fallback = head.strip()
+            if not title:
+                title = tail.strip()
+        if not title:
+            continue
+        artists = x.get("authors") or []
+        names = " / ".join(
+            str(a.get("author_name")) for a in artists
+            if isinstance(a, dict) and a.get("author_name")
+        )
+        if not names:  # 兜底：h5 歌手名 → filename 前半段
+            names = str(x.get("h5_author_name") or "").strip() or singer_fallback
+        cover = str(x.get("album_sizable_cover") or "").replace("{size}", "400")
+        album = str(x.get("remark") or "").strip()
+        rank = len(out) + 1  # 接口没有单曲热度值，用榜单名次作指标
+        out.append(
+            make_item(
+                rank,
+                title,
+                str(x.get("song_url", "")),
+                rank,
+                names,
+                cover=cover,
+                desc=f"专辑：{album}" if album else "",
+            )
+        )
+    return out
+
+
+# ============ 注册表：网页层按这个顺序展示 9 个平台 ============
 
 SOURCES: list[dict[str, Any]] = [
     {
@@ -495,6 +560,14 @@ SOURCES: list[dict[str, Any]] = [
         "metric_kind": "rank",
         "parser": parse_netease,
         "fetch_raw": fetch_raw_netease,
+    },
+    {
+        "key": "kugou",
+        "name": "酷狗飙升榜",
+        "metric_label": "排名",
+        "metric_kind": "rank",
+        "parser": parse_kugou,
+        "fetch_raw": fetch_raw_kugou,
     },
 ]
 

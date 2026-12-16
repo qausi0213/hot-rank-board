@@ -1,12 +1,12 @@
 # 多平台热榜爬虫与可视化（bili-hot-charts）
 
-Python 课程期末项目：抓取 8 个平台的公开榜单，用本地网页看板一屏浏览；
+Python 课程期末项目：抓取 9 个平台的公开榜单，用本地网页看板一屏浏览；
 同时保留原命令行版（B站热门榜 + 四张 matplotlib 中文统计图）。
 
 ## 功能
 
 - **多平台热榜网页版**（新增，`run.bat` 双击即用）：
-  - 抓取 8 个平台各 Top50：B站热门、B站排行榜、百度热搜、今日头条热榜、V2EX 热帖、豆瓣电影榜、豆瓣近年电影（近 5 年电影按评分排序）、网易云音乐飙升榜
+  - 抓取 9 个平台各 Top50：B站热门、B站排行榜、百度热搜、今日头条热榜、V2EX 热帖、豆瓣电影榜、豆瓣近年电影（近 5 年电影按评分排序）、网易云音乐飙升榜、酷狗飙升榜
   - 顶部平台标签切换；每个平台显示 Top50 横向条形图 + 榜单明细表格（含封面缩略图与简介）；标题可点击跳转原文
   - 右上角「刷新数据」一键重抓全部平台（并行抓取，单平台失败保留旧数据并提示）
   - 本地缓存 `output/hot_cache.json`：打开页面有缓存直接用，断网也能演示
@@ -65,7 +65,7 @@ venv\Scripts\python.exe -m unittest discover -s tests -v
 bili-hot-charts/
 ├── main.py           # 命令行入口（web / fetch / show / run）
 ├── web.py            # 本地网页服务（Flask 路由、缓存、并行抓取、自动开浏览器）
-├── sources.py        # 8 个平台榜单抓取与解析（统一数据格式）
+├── sources.py        # 9 个平台榜单抓取与解析（统一数据格式）
 ├── templates/
 │   └── index.html    # 网页看板（单页，HTML/CSS/JS 全内联，无 CDN）
 ├── run.bat           # Windows 双击一键运行（自动装依赖 + 打开网页看板）
@@ -95,6 +95,7 @@ bili-hot-charts/
 | 豆瓣电影榜 | `movie.douban.com/j/chart/top_list` |
 | 豆瓣近年电影 | `movie.douban.com/j/new_search_subjects`（近 5 年电影，按评分排序，逐年抓取合并） |
 | 网易云音乐飙升榜 | `music.163.com/api/playlist/detail` |
+| 酷狗飙升榜 | `m.kugou.com/rank/info/?rankid=6666`（每页 30 条，抓 2 页凑 50 条） |
 
 仅用于课程学习，请求频率远低于任何限制。
 

@@ -18,6 +18,7 @@ from sources import (  # noqa: E402
     parse_bili_rank,
     parse_douban,
     parse_douban_recent,
+    parse_kugou,
     parse_netease,
     parse_toutiao,
     parse_v2ex,
@@ -287,11 +288,44 @@ class TestParseNetease(unittest.TestCase):
         self.assertEqual(parse_netease({}), [])
 
 
+class TestParseKugou(unittest.TestCase):
+    """酷狗飙升榜：指标=排名，附加信息=歌手，封面模板替换成 400 尺寸."""
+
+    def test_normal(self):
+        raw = [
+            {
+                "songname": "歌曲A",
+                "filename": "歌手A - 歌曲A",
+                "hash": "ABC",
+                "song_url": "https://m.kugou.com/mixsong/abc.html",
+                "authors": [{"author_name": "歌手A"}, {"author_name": "歌手B"}],
+                "album_sizable_cover": "http://imge.kugou.com/stdmusic/{size}/x.jpg",
+                "remark": "专辑A",
+            },
+            {
+                "filename": "歌手C - 歌曲C",
+                "song_url": "https://m.kugou.com/mixsong/ccc.html",
+            },
+        ]
+        items = parse_kugou(raw)
+        self.assertEqual([x["title"] for x in items], ["歌曲A", "歌曲C"])
+        self.assertEqual([x["rank"] for x in items], [1, 2])
+        self.assertEqual(items[0]["metric_value"], 1)
+        self.assertEqual(items[0]["subtitle"], "歌手A / 歌手B")
+        self.assertEqual(items[0]["cover"], "http://imge.kugou.com/stdmusic/400/x.jpg")
+        self.assertEqual(items[0]["desc"], "专辑：专辑A")
+        self.assertEqual(items[1]["subtitle"], "歌手C")
+        self.assertTrue(items[0]["url"].startswith("https://m.kugou.com/"))
+
+    def test_empty(self):
+        self.assertEqual(parse_kugou([]), [])
+
+
 class TestSourcesRegistry(unittest.TestCase):
-    """注册表：8 个平台、key 唯一、每个平台字段齐全."""
+    """注册表：9 个平台、key 唯一、每个平台字段齐全."""
 
     def test_registry_complete(self):
-        self.assertEqual(len(SOURCES), 8)
+        self.assertEqual(len(SOURCES), 9)
         keys = [s["key"] for s in SOURCES]
         self.assertEqual(len(keys), len(set(keys)))
         for s in SOURCES:
@@ -303,6 +337,7 @@ class TestSourcesRegistry(unittest.TestCase):
         self.assertEqual(by_key["baidu"]["metric_kind"], "rank")
         self.assertEqual(by_key["netease"]["metric_kind"], "rank")
         self.assertEqual(by_key["douban_recent"]["metric_kind"], "value")
+        self.assertEqual(by_key["kugou"]["metric_kind"], "rank")
 
 
 if __name__ == "__main__":

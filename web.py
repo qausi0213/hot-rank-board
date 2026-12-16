@@ -15,7 +15,7 @@ import subprocess  # 兜底：用 cmd 的 start 命令打开浏览器
 import threading  # 延迟打开浏览器
 import time  # 等待服务就绪
 import webbrowser  # 打开浏览器
-from concurrent.futures import ThreadPoolExecutor  # 并行抓取 7 个平台
+from concurrent.futures import ThreadPoolExecutor  # 并行抓取 8 个平台
 from pathlib import Path
 from urllib.parse import urlsplit  # 解析封面图 url 的域名
 
@@ -95,7 +95,7 @@ def _set_fail(cache: dict, key: str, error: object) -> None:
 
 
 def build_response(cache: dict) -> dict:
-    """把缓存整理成前端需要的结构（按 SOURCES 注册顺序返回 7 个平台）."""
+    """把缓存整理成前端需要的结构（按 SOURCES 注册顺序返回 8 个平台）."""
     sources = []
     for src in SOURCES:
         entry = cache["sources"].get(src["key"]) or {}
@@ -176,7 +176,7 @@ def api_data():
 
 @app.post("/api/refresh")
 def api_refresh():
-    """刷新：并行重抓 7 个平台；单源失败保留旧数据并记录错误."""
+    """刷新：并行重抓 8 个平台；单源失败保留旧数据并记录错误."""
     cache = load_cache()
     results = fetch_many([s["key"] for s in SOURCES])
     for key, (ok, value) in results.items():

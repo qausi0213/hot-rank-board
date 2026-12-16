@@ -1,6 +1,6 @@
 """多平台热榜抓取与归一化模块.
 
-负责从 7 个公开榜单接口抓取数据，并统一成同一种条目格式：
+负责从 8 个公开榜单接口抓取数据，并统一成同一种条目格式：
     {"rank": int, "title": str, "url": str, "metric_value": int|float, "subtitle": str,
      "cover": str, "desc": str}
 
@@ -316,7 +316,62 @@ def parse_douban(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-# ============ 7. 网易云音乐飙升榜 ============
+# ============ 7. 豆瓣近期电影（正在上映评分榜） ============
+
+DOUBAN_RECENT_URL = "https://m.douban.com/rexxar/api/v2/subject_collection/movie_showing/items"
+DOUBAN_RECENT_PARAMS = {"os": "android", "for_mobile": 1, "start": 0, "count": MAX_ITEMS}
+
+
+def fetch_raw_douban_recent() -> Any:
+    """请求豆瓣「正在上映」接口，返回原始 JSON."""
+    return _get_json(
+        DOUBAN_RECENT_URL,
+        params=DOUBAN_RECENT_PARAMS,
+        headers={"Referer": "https://m.douban.com/movie/"},
+    )
+
+
+def parse_douban_recent(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """解析豆瓣正在上映：只保留有评分的电影，按评分从高到低排序；指标=评分，附加信息=评价人数."""
+    movies = raw.get("subject_collection_items") or []
+    rows: list[tuple[dict[str, Any], str, float, int]] = []
+    for x in movies:
+        if not isinstance(x, dict):
+            continue
+        title = str(x.get("title", "")).strip()
+        rating = x.get("rating") or {}
+        try:  # 评分和评价人数（部分新片还没出分，rating 为 None，会被跳过）
+            score = float(rating.get("value") or 0)
+            votes = int(rating.get("count") or 0)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if not title or score <= 0:
+            continue
+        rows.append((x, title, score, votes))
+    rows.sort(key=lambda row: (-row[2], -row[3]))  # 评分高在前；同分时评价人数多的在前
+    out: list[dict[str, Any]] = []
+    for x, title, score, votes in rows[:MAX_ITEMS]:
+        cover = x.get("cover") or {}
+        cover_url = str(cover.get("url", "")) if isinstance(cover, dict) else ""
+        desc = _clean_text(x.get("info") or "")  # 国家 / 类型 / 导演 / 主演
+        release = str(x.get("release_date") or "").strip()
+        if release:
+            desc = f"{desc} · 上映：{release}" if desc else f"上映：{release}"
+        out.append(
+            make_item(
+                len(out) + 1,
+                title,
+                f"https://movie.douban.com/subject/{x.get('id', '')}/",
+                score,
+                f"{votes:,} 人评价",
+                cover=cover_url,
+                desc=desc,
+            )
+        )
+    return out
+
+
+# ============ 8. 网易云音乐飙升榜 ============
 
 NETEASE_URL = "https://music.163.com/api/playlist/detail"
 NETEASE_PLAYLIST_ID = 19723756  # 飙升榜的固定歌单 ID
@@ -358,7 +413,7 @@ def parse_netease(raw: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-# ============ 注册表：网页层按这个顺序展示 7 个平台 ============
+# ============ 注册表：网页层按这个顺序展示 8 个平台 ============
 
 SOURCES: list[dict[str, Any]] = [
     {
@@ -408,6 +463,14 @@ SOURCES: list[dict[str, Any]] = [
         "metric_kind": "value",
         "parser": parse_douban,
         "fetch_raw": fetch_raw_douban,
+    },
+    {
+        "key": "douban_recent",
+        "name": "豆瓣近期电影",
+        "metric_label": "评分",
+        "metric_kind": "value",
+        "parser": parse_douban_recent,
+        "fetch_raw": fetch_raw_douban_recent,
     },
     {
         "key": "netease",

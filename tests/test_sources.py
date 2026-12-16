@@ -17,6 +17,7 @@ from sources import (  # noqa: E402
     parse_bili_hot,
     parse_bili_rank,
     parse_douban,
+    parse_douban_recent,
     parse_netease,
     parse_toutiao,
     parse_v2ex,
@@ -217,6 +218,45 @@ class TestParseDouban(unittest.TestCase):
         self.assertIn("上映：1994-09-10", items[0]["desc"])
 
 
+class TestParseDoubanRecent(unittest.TestCase):
+    """豆瓣近期电影：只保留有评分的，按评分从高到低排序."""
+
+    def test_sort_and_skip_unrated(self):
+        raw = {
+            "subject_collection_items": [
+                {
+                    "id": "1",
+                    "title": "低分片",
+                    "rating": {"value": 6.5, "count": 1000},
+                    "cover": {"url": "https://img1.doubanio.com/a.jpg"},
+                    "info": "美国 / 剧情 / 导演A / 主演A 主演B",
+                    "release_date": "12.01",
+                },
+                {"id": "2", "title": "未出分", "rating": None, "info": "美国 / 动作"},
+                {
+                    "id": "3",
+                    "title": "高分片",
+                    "rating": {"value": 9.1, "count": 42123},
+                    "cover": {"url": "https://img2.doubanio.com/b.jpg"},
+                    "info": "法国 / 动画 / 导演B / 主演C",
+                    "release_date": "12.16",
+                },
+            ]
+        }
+        items = parse_douban_recent(raw)
+        self.assertEqual([x["title"] for x in items], ["高分片", "低分片"])
+        self.assertEqual([x["rank"] for x in items], [1, 2])
+        self.assertEqual(items[0]["metric_value"], 9.1)
+        self.assertEqual(items[0]["subtitle"], "42,123 人评价")
+        self.assertEqual(items[0]["cover"], "https://img2.doubanio.com/b.jpg")
+        self.assertEqual(items[0]["url"], "https://movie.douban.com/subject/3/")
+        self.assertIn("法国 / 动画", items[0]["desc"])
+        self.assertIn("上映：12.16", items[0]["desc"])
+
+    def test_empty(self):
+        self.assertEqual(parse_douban_recent({}), [])
+
+
 class TestParseNetease(unittest.TestCase):
     """网易云飙升榜：指标用榜单名次，歌手名用 / 连接；空 result 返回空列表."""
 
@@ -244,10 +284,10 @@ class TestParseNetease(unittest.TestCase):
 
 
 class TestSourcesRegistry(unittest.TestCase):
-    """注册表：7 个平台、key 唯一、每个平台字段齐全."""
+    """注册表：8 个平台、key 唯一、每个平台字段齐全."""
 
     def test_registry_complete(self):
-        self.assertEqual(len(SOURCES), 7)
+        self.assertEqual(len(SOURCES), 8)
         keys = [s["key"] for s in SOURCES]
         self.assertEqual(len(keys), len(set(keys)))
         for s in SOURCES:
@@ -258,6 +298,7 @@ class TestSourcesRegistry(unittest.TestCase):
         by_key = {s["key"]: s for s in SOURCES}
         self.assertEqual(by_key["baidu"]["metric_kind"], "rank")
         self.assertEqual(by_key["netease"]["metric_kind"], "rank")
+        self.assertEqual(by_key["douban_recent"]["metric_kind"], "value")
 
 
 if __name__ == "__main__":

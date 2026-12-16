@@ -7,8 +7,11 @@
 from __future__ import annotations
 
 import json  # 缓存读写用 JSON
+import os  # 系统默认方式打开 URL（Windows 的 os.startfile）
 import socket  # 探测空闲端口
+import subprocess  # 兜底：用 cmd 的 start 命令打开浏览器
 import threading  # 延迟打开浏览器
+import time  # 等待服务就绪
 import webbrowser  # 打开浏览器
 from concurrent.futures import ThreadPoolExecutor  # 并行抓取 7 个平台
 from pathlib import Path
@@ -144,13 +147,39 @@ def find_port(start: int = DEFAULT_PORT, end: int = 8020) -> int:
     raise RuntimeError(f"{start}-{end - 1} 端口都被占用，请关闭占用端口的程序后重试")
 
 
+def open_browser_when_ready(url: str, port: int, timeout: float = 10.0) -> None:
+    """等端口真正能连上后再用系统默认浏览器打开看板（最多等 timeout 秒）."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:  # 轮询：服务启动需要一点时间，没就绪就继续等
+        try:
+            with socket.create_connection((HOST, port), timeout=0.5):
+                break  # 能连上端口 → 服务已就绪
+        except OSError:
+            time.sleep(0.2)
+    openers = [  # 按可靠性依次尝试三种打开方式
+        lambda: webbrowser.open_new_tab(url),  # 方式 1：Python 标准库 webbrowser
+        lambda: os.startfile(url),  # 方式 2：Windows 系统默认打开方式（返回 None 视为成功）
+        lambda: subprocess.Popen(["cmd", "/c", "start", "", url]),  # 方式 3：cmd start 兜底
+    ]
+    for opener in openers:
+        try:
+            result = opener()
+            if result is not False:  # webbrowser 返回 False 表示失败，其余情况视为已打开
+                return
+        except Exception:
+            continue  # 换下一种方式
+
+
 def start_server() -> None:
-    """找空闲端口 → 延迟 1 秒打开浏览器 → 启动 Flask 服务."""
+    """找空闲端口 → 后台等待服务就绪再自动打开浏览器 → 启动 Flask 服务."""
     port = find_port()
     url = f"http://{HOST}:{port}"
     print(f"热榜看板已启动：{url}")
-    print("不要关闭这个窗口；按 Ctrl+C 或直接关窗口可停止服务")
-    threading.Timer(1.0, lambda: webbrowser.open(url)).start()  # 稍等服务器就绪再开浏览器
+    print("浏览器会自动打开看板；不要关闭这个窗口（按 Ctrl+C 或直接关窗口可停止服务）")
+    # 后台线程：等服务真正能访问后再打开浏览器，避免出现“无法连接”的空白页
+    threading.Thread(
+        target=open_browser_when_ready, args=(url, port), daemon=True
+    ).start()
     app.run(host=HOST, port=port, debug=False, use_reloader=False)
 
 

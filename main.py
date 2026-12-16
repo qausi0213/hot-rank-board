@@ -1,9 +1,10 @@
-"""B站热榜爬虫+可视化 命令行入口.
+"""多平台热榜爬虫+可视化 命令行入口.
 
 用法：
-    python main.py fetch      仅抓取并缓存数据
-    python main.py show       用本地缓存画图（可离线演示）
-    python main.py run        抓取+画图（答辩演示用这一条）
+    python main.py web        打开本地网页版热榜看板（自动开浏览器）
+    python main.py fetch      仅抓取 B站热门榜并缓存数据
+    python main.py show       用本地缓存画 B站四张图（可离线演示）
+    python main.py run        抓取+画图（命令行版演示）
 """
 
 from __future__ import annotations  # 启用延迟求值注解，写类型提示更自由
@@ -79,10 +80,20 @@ def cmd_run(args: argparse.Namespace) -> None:
         safe_print(f"  {p}")
 
 
+def cmd_web(args: argparse.Namespace) -> None:
+    """web 子命令：启动本地网页看板（自动打开浏览器）."""
+    from web import start_server  # 延迟导入：只有 web 子命令才需要 Flask
+
+    start_server()
+
+
 def build_parser() -> argparse.ArgumentParser:
-    """定义 fetch/show/run 三个子命令；set_defaults 把命令绑定到对应处理函数."""
-    parser = argparse.ArgumentParser(description="B站热榜爬虫+可视化")
+    """定义 web/fetch/show/run 四个子命令；set_defaults 把命令绑定到对应处理函数."""
+    parser = argparse.ArgumentParser(description="多平台热榜爬虫+可视化")
     sub = parser.add_subparsers(dest="command", required=True)  # 必须给出一个子命令
+
+    p_web = sub.add_parser("web", help="打开本地网页版热榜看板（自动开浏览器）")
+    p_web.set_defaults(func=cmd_web)  # 绑定处理函数
 
     p_fetch = sub.add_parser("fetch", help="抓取并缓存热门榜数据")
     p_fetch.add_argument("--count", type=int, default=50, help="抓取条数（≤50）")

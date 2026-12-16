@@ -1,0 +1,158 @@
+"""多平台热榜本地网页服务.
+
+启动：python main.py web（或 python web.py）
+流程：先读本地缓存 output/hot_cache.json；缺数据的平台现场抓取；浏览器自动打开页面。
+"""
+
+from __future__ import annotations
+
+import json  # 缓存读写用 JSON
+import socket  # 探测空闲端口
+import threading  # 延迟打开浏览器
+import webbrowser  # 打开浏览器
+from concurrent.futures import ThreadPoolExecutor  # 并行抓取 7 个平台
+from pathlib import Path
+
+from flask import Flask, jsonify, render_template
+
+from sources import SOURCES, fetch_source, now_text
+
+BASE_DIR = Path(__file__).parent
+OUT_DIR = BASE_DIR / "output"
+CACHE_FILE = OUT_DIR / "hot_cache.json"  # 网页版自己的缓存文件（不覆盖原命令行版缓存）
+HOST = "127.0.0.1"  # 只监听本机，别人无法从外网访问
+DEFAULT_PORT = 8000
+
+app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
+
+
+def load_cache() -> dict:
+    """读取缓存；文件不存在或损坏时返回空缓存（不让页面崩溃）."""
+    try:
+        cache = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(cache, dict):
+            cache = {}
+    except (OSError, ValueError):
+        cache = {}
+    cache.setdefault("updated_at", "")
+    if not isinstance(cache.get("sources"), dict):
+        cache["sources"] = {}
+    return cache
+
+
+def save_cache(cache: dict) -> None:
+    """把缓存写回 output/hot_cache.json（自动建目录）."""
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    CACHE_FILE.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def fetch_many(keys: list[str]) -> dict[str, tuple[bool, object]]:
+    """并行抓取多个平台，返回 {key: (是否成功, 条目列表或错误信息)}."""
+    results: dict[str, tuple[bool, object]] = {}
+    with ThreadPoolExecutor(max_workers=max(1, len(keys))) as pool:
+        futures = {key: pool.submit(fetch_source, key) for key in keys}
+        for key, fut in futures.items():
+            try:
+                results[key] = (True, fut.result())
+            except Exception as exc:  # 单源失败不影响其他源
+                results[key] = (False, str(exc))
+    return results
+
+
+def _set_ok(cache: dict, key: str, items: list) -> None:
+    """记录一次成功抓取：更新条目和抓取时间."""
+    cache["sources"][key] = {"fetched_at": now_text(), "ok": True, "error": None, "items": items}
+
+
+def _set_fail(cache: dict, key: str, error: object) -> None:
+    """记录一次失败抓取：保留旧数据，标记失败原因."""
+    old = cache["sources"].get(key) or {}
+    cache["sources"][key] = {
+        "fetched_at": old.get("fetched_at", ""),
+        "ok": False,
+        "error": str(error),
+        "items": old.get("items") or [],
+    }
+
+
+def build_response(cache: dict) -> dict:
+    """把缓存整理成前端需要的结构（按 SOURCES 注册顺序返回 7 个平台）."""
+    sources = []
+    for src in SOURCES:
+        entry = cache["sources"].get(src["key"]) or {}
+        sources.append(
+            {
+                "key": src["key"],
+                "name": src["name"],
+                "metric_label": src["metric_label"],
+                "metric_kind": src["metric_kind"],
+                "fetched_at": entry.get("fetched_at", ""),
+                "ok": entry.get("ok", False),
+                "error": entry.get("error"),
+                "items": entry.get("items") or [],
+            }
+        )
+    return {"updated_at": cache.get("updated_at", ""), "sources": sources}
+
+
+@app.get("/")
+def index():
+    """首页：返回单页 HTML."""
+    return render_template("index.html")
+
+
+@app.get("/api/data")
+def api_data():
+    """返回全部平台的榜单数据；缺数据的平台现场抓一次并写入缓存."""
+    cache = load_cache()
+    missing = [s["key"] for s in SOURCES if not (cache["sources"].get(s["key"]) or {}).get("items")]
+    if missing:  # 有平台没缓存 → 现场抓（有缓存的平台不重复请求）
+        for key, (ok, value) in fetch_many(missing).items():
+            if ok:
+                _set_ok(cache, key, value)  # type: ignore[arg-type]
+            else:
+                _set_fail(cache, key, value)
+        cache["updated_at"] = now_text()
+        save_cache(cache)
+    return jsonify(build_response(cache))
+
+
+@app.post("/api/refresh")
+def api_refresh():
+    """刷新：并行重抓 7 个平台；单源失败保留旧数据并记录错误."""
+    cache = load_cache()
+    results = fetch_many([s["key"] for s in SOURCES])
+    for key, (ok, value) in results.items():
+        if ok:
+            _set_ok(cache, key, value)  # type: ignore[arg-type]
+        else:
+            _set_fail(cache, key, value)
+    cache["updated_at"] = now_text()
+    save_cache(cache)
+    return jsonify(build_response(cache))
+
+
+def find_port(start: int = DEFAULT_PORT, end: int = 8020) -> int:
+    """从 start 开始找一个空闲端口（8000 被占用就顺延）."""
+    for port in range(start, end):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            try:
+                sock.bind((HOST, port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError(f"{start}-{end - 1} 端口都被占用，请关闭占用端口的程序后重试")
+
+
+def start_server() -> None:
+    """找空闲端口 → 延迟 1 秒打开浏览器 → 启动 Flask 服务."""
+    port = find_port()
+    url = f"http://{HOST}:{port}"
+    print(f"热榜看板已启动：{url}")
+    print("不要关闭这个窗口；按 Ctrl+C 或直接关窗口可停止服务")
+    threading.Timer(1.0, lambda: webbrowser.open(url)).start()  # 稍等服务器就绪再开浏览器
+    app.run(host=HOST, port=port, debug=False, use_reloader=False)
+
+
+if __name__ == "__main__":
+    start_server()

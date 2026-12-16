@@ -1,23 +1,30 @@
-# B站热榜爬虫与可视化（bili-hot-charts）
+# 多平台热榜爬虫与可视化（bili-hot-charts）
 
-Python 课程期末项目：一键抓取 B站综合热门榜，自动生成四张中文统计图表。
+Python 课程期末项目：抓取 7 个平台的公开榜单，用本地网页看板一屏浏览；
+同时保留原命令行版（B站热门榜 + 四张 matplotlib 中文统计图）。
 
 ## 功能
 
-- 从 B站官方热门接口抓取榜单数据（标题、分区、播放量、点赞数等）
-- 本地缓存数据 JSON，断网时也能用缓存继续演示
-- 自动生成四张图表（存于 `output/` 目录）：
+- **多平台热榜网页版**（新增，`run.bat` 双击即用）：
+  - 抓取 7 个平台各 Top10：B站热门、B站排行榜、百度热搜、今日头条热榜、V2EX 热帖、豆瓣电影榜、网易云音乐飙升榜
+  - 顶部平台标签切换；每个平台显示 Top10 横向条形图 + 榜单明细表格；标题可点击跳转原文
+  - 右上角「刷新数据」一键重抓全部平台（并行抓取，单平台失败保留旧数据并提示）
+  - 本地缓存 `output/hot_cache.json`：打开页面有缓存直接用，断网也能演示
+- **命令行版**（保留）：抓取 B站热门榜并生成四张图（存于 `output/` 目录）
   1. `bili_hot_top10.png` — 播放量 TOP10 横向条形图
   2. `bili_hot_areas.png` — 上榜视频分区占比饼图
   3. `bili_hot_scatter.png` — 播放量 vs 点赞数散点图
   4. `bili_hot_overview.png` — 2×2 数据总览图
-- 自动探测系统中文点字体，图表中文不乱码
+- 自动探测系统中文字体，图表中文不乱码
 
 ## 快速开始
 
 **Windows 同学：直接双击项目里的 `run.bat`。**
-首次运行会自动创建虚拟环境并安装依赖（约 1 分钟），之后每次双击直接抓取并出图；
-双击 `test.bat` 可跑单元测试。图表生成在 `output/` 目录里。
+首次运行会自动创建虚拟环境并安装依赖（约 1 分钟），然后**自动打开浏览器**显示热榜看板
+（地址 `http://127.0.0.1:8000`，若端口被占用会自动顺延）。
+**演示期间不要关闭黑色的命令行窗口**，关掉服务就停了；按 Ctrl+C 或直接关窗口可停止。
+
+双击 `test.bat` 可跑全部单元测试（不联网）。
 
 > 前提：电脑已安装 **Python 3.10+**（安装时勾选 Add to PATH）。
 > 没有 Python？去 https://www.python.org/downloads/ 下载安装。
@@ -36,13 +43,16 @@ Python 课程期末项目：一键抓取 B站综合热门榜，自动生成四�
 python -m venv venv
 venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. 抓取并画图（联网）
-venv\Scripts\python.exe main.py run
+# 2. 打开网页版热榜看板（自动开浏览器）
+venv\Scripts\python.exe main.py web
 
-# 其他命令
+# 3. 命令行版（B站热门榜 + 四张图）
+venv\Scripts\python.exe main.py run
 venv\Scripts\python.exe main.py fetch        # 只抓数据并缓存
 venv\Scripts\python.exe main.py show         # 用缓存画图（可离线）
-venv\Scripts\python.exe tests\test_pure.py   # 跑单元测试
+
+# 跑全部单元测试
+venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
 > 注意：以上命令必须在**项目文件夹内**执行，否则会报
@@ -53,12 +63,19 @@ venv\Scripts\python.exe tests\test_pure.py   # 跑单元测试
 
 ```
 bili-hot-charts/
-├── main.py           # 命令行入口（fetch / show / run）
-├── run.bat           # Windows 双击一键运行（首次自动装依赖）
-├── test.bat          # Windows 双击跑单元测试
-├── scraper.py        # 抓取 B站热门榜 API，解析与缓存
+├── main.py           # 命令行入口（web / fetch / show / run）
+├── web.py            # 本地网页服务（Flask 路由、缓存、并行抓取、自动开浏览器）
+├── sources.py        # 7 个平台榜单抓取与解析（统一数据格式）
+├── templates/
+│   └── index.html    # 网页看板（单页，HTML/CSS/JS 全内联，无 CDN）
+├── run.bat           # Windows 双击一键运行（自动装依赖 + 打开网页看板）
+├── test.bat          # Windows 双击跑全部单元测试
+├── scraper.py        # B站热门榜抓取与缓存（命令行版与 sources 复用）
 ├── charts.py         # matplotlib 画图（四张图 + 中文字体探测）
-├── tests/test_pure.py    # 不联网的纯逻辑单元测试
+├── tests/
+│   ├── test_pure.py     # 原命令行版纯逻辑单元测试
+│   └── test_sources.py  # 多平台解析函数单元测试
+├── docs/superpowers/specs/   # 设计文档
 ├── output/           # 运行生成的缓存与图表（已 gitignore）
 ├── requirements.txt
 └── README.md
@@ -66,8 +83,19 @@ bili-hot-charts/
 
 ## 数据来源
 
-B站官方热门榜接口：`https://api.bilibili.com/x/web-interface/popular`，
-仅用于课程学习，一次请求最多取 50 条，请求间隔远低于限制。
+均为各平台**公开**榜单接口（无需登录），请求带浏览器 UA、超时 10 秒，每平台取前 10 条：
+
+| 平台 | 接口 |
+|---|---|
+| B站热门 | `api.bilibili.com/x/web-interface/popular` |
+| B站排行榜 | `api.bilibili.com/x/web-interface/ranking/v2` |
+| 百度热搜 | `top.baidu.com/api/board` |
+| 今日头条热榜 | `www.toutiao.com/hot-event/hot-board/` |
+| V2EX 热帖 | `www.v2ex.com/api/topics/hot.json` |
+| 豆瓣电影榜 | `movie.douban.com/j/chart/top_list` |
+| 网易云音乐飙升榜 | `music.163.com/api/playlist/detail` |
+
+仅用于课程学习，请求频率远低于任何限制。
 
 ## 常见问题
 
@@ -75,7 +103,11 @@ B站官方热门榜接口：`https://api.bilibili.com/x/web-interface/popular`�
   若系统精简字体缺失，可安装「微软雅黑」后重跑。
 - **报错 `No such file or directory` / 找不到 `requirements.txt`？**
   终端当前不在项目文件夹里：先按「手动命令」里的第 0 步 `cd` 进项目文件夹再执行。
-- **抓取失败？** 接口偶发不稳定时 `run` 会自动改用本地缓存出图；
+- **网页打不开？** 看命令行窗口打印的实际地址（8000 被占用时会自动顺延到 8001–8019）；
+  确认窗口没有关闭。
+- **某个平台显示「刷新失败」？** 该平台接口偶尔不稳定，页面会保留上次的数据并提示；
+  稍等再点一次「刷新数据」即可。
+- **命令行版抓取失败？** 接口偶发不稳定时 `run` 会自动改用本地缓存出图；
   删除 `output/bili_hot_cache.json` 并联网后重试即可。
 
 ## AI 使用说明

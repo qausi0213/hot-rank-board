@@ -19,11 +19,11 @@
 |---|---|---|---|---|
 | B站热门 | `api.bilibili.com/x/web-interface/popular?ps=10&pn=1` | data.list 前10 | 播放量 | UP主 · 分区 |
 | B站排行榜 | `api.bilibili.com/x/web-interface/ranking/v2?rid=0&type=all` | data.list 前10 | 播放量 | UP主 · 分区 |
-| 百度热搜 | `top.baidu.com/api/board?platform=wise&tab=realtime` | cards[0].content[0].content，跳过 isTop | 排名 | 空 |
+| 百度热搜 | `top.baidu.com/api/board?platform=wise&tab=realtime` | data.cards[0].content[0].content（兼容旧版顶层 cards），跳过 isTop（布尔或字符串 True） | 排名 | 空 |
 | 今日头条热榜 | `www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc` | data 前10 | 热度值 | 空 |
 | V2EX 热帖 | `www.v2ex.com/api/topics/hot.json` | 前10 | 回复数 | 节点 · @作者 |
 | 豆瓣电影榜 | `movie.douban.com/j/chart/top_list?type=11&interval_id=100%3A90&start=0&limit=10` | 前10 | 评分 | N 人评价 |
-| 网易云音乐飙升榜 | `music.163.com/api/playlist/detail?id=19723756` | result.tracks 前10 | 热度（popularity） | 歌手 |
+| 网易云音乐飙升榜 | `music.163.com/api/playlist/detail?id=19723756` | result.tracks 前10 | 排名（接口 popularity 无意义，改用名次） | 歌手 |
 
 通用规则：请求带浏览器 UA（部分源加 Referer），超时 10 秒；每源最多 10 条，rank 从 1 编号。
 
@@ -51,7 +51,7 @@ API 返回（`GET /api/data` 与 `POST /api/refresh`）：
 }
 ```
 
-- `metric_kind`：`value`（数值越大越热）或 `rank`（百度榜单无热度值，用排名）。
+- `metric_kind`：`value`（数值越大越热）或 `rank`（百度、网易云榜单无可靠热度值，用排名）。
 - 每源最多 10 条，`rank` 为 1–10。
 
 ## 4. 架构与文件

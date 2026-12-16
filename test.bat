@@ -52,8 +52,8 @@ if errorlevel 1 (
 rem 安装失败则报错并退出
 
 :run
-rem === 第 3 步：运行 7 个单元测试（不联网，验证逻辑正确）===
-venv\Scripts\python.exe tests\test_pure.py
+rem === 第 3 步：运行全部单元测试（不联网，验证逻辑正确）===
+venv\Scripts\python.exe -m unittest discover -s tests -v
 pause
 rem 窗口停住方便查看输出，按任意键关闭
 exit /b

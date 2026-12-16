@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>今日热榜 · 多平台热点看板</title>
+<style>
+  :root {
+    --paper: #eff1f3;       /* 冷灰纸白：页面底色 */
+    --surface: #ffffff;     /* 卡片白 */
+    --ink: #16191d;         /* 墨黑正文 */
+    --muted: #5f6b77;       /* 次要文字 */
+    --rule: #d8dde3;        /* 分隔线 */
+    --red: #b3212a;         /* 印章朱红：唯一强调色 */
+    --red-soft: #f6e3e5;    /* 失败提示底色 */
+    --track: #e7eaee;       /* 条形图底槽 */
+    --serif: "Noto Serif SC", "Source Han Serif SC", "STZhongsong", "SimSun", serif;
+    --sans: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- 报头 ---------- */
+  .masthead {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 36px 0 18px;
+    border-bottom: 3px double var(--ink);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: clamp(2.2rem, 4.5vw, 3.1rem);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1;
+  }
+
+  .tagline { margin: 10px 0 0; color: var(--muted); font-size: 0.92rem; }
+
+  .mast-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+
+  #updated {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .refresh {
+    font: inherit;
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+    padding: 9px 22px;
+    background: var(--red);
+    color: #fff;
+    border: 1px solid var(--red);
+    border-radius: 2px;
+    cursor: pointer;
+  }
+
+  .refresh:hover:not(:disabled) { background: #8f1a22; border-color: #8f1a22; }
+  .refresh:disabled { opacity: 0.55; cursor: wait; }
+
+  .refresh:focus-visible,
+  .tab:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--red);
+    outline-offset: 2px;
+  }
+
+  /* ---------- 平台标签条 ---------- */
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 26px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .tab {
+    font: inherit;
+    font-size: 0.98rem;
+    color: var(--muted);
+    background: none;
+    border: none;
+    border-bottom: 3px solid transparent;
+    padding: 14px 2px 11px;
+    cursor: pointer;
+  }
+
+  .tab:hover { color: var(--ink); }
+
+  .tab.active {
+    color: var(--ink);
+    font-weight: 600;
+    border-bottom-color: var(--red);
+  }
+
+  /* ---------- 主内容 ---------- */
+  main { padding: 26px 0 44px; min-height: 55vh; }
+
+  .loading,
+  .empty {
+    margin: 0;
+    padding: 80px 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.98rem;
+  }
+
+  .notice {
+    margin: 0 0 18px;
+    padding: 10px 14px;
+    border-left: 4px solid var(--red);
+    background: var(--red-soft);
+    color: #6e1a20;
+    font-size: 0.88rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 30px;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    min-width: 0;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .stamp { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+
+  /* ---------- 条形图 ---------- */
+  .bars { list-style: none; margin: 0; padding: 6px 20px 14px; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 2.4rem minmax(0, 1fr) auto;
+    column-gap: 14px;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px solid #edf0f3;
+  }
+
+  .row:last-child { border-bottom: none; }
+
+  .rank {
+    font-family: var(--serif);
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: #9aa4ae;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rank.top { color: var(--red); }
+
+  .mid { min-width: 0; }
+
+  .title {
+    display: block;
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 0.95rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  a.title:hover { color: var(--red); text-decoration: underline; }
+
+  .track { margin-top: 7px; height: 6px; background: var(--track); }
+
+  .fill { display: block; height: 100%; background: var(--red); }
+
+  .value {
+    font-size: 0.86rem;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-align: right;
+    min-width: 4.5rem;
+  }
+
+  /* ---------- 榜单表格 ---------- */
+  .table-wrap { padding: 4px 20px 14px; overflow-x: auto; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+
+  th {
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.78rem;
+    color: var(--muted);
+    padding: 8px 8px 8px 0;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 9px 8px 9px 0;
+    border-bottom: 1px solid #edf0f3;
+    vertical-align: top;
+  }
+
+  tr:last-child td { border-bottom: none; }
+
+  td.rank-cell {
+    font-family: var(--serif);
+    font-weight: 700;
+    color: #9aa4ae;
+    width: 2.2rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  td.rank-cell.top { color: var(--red); }
+
+  td.title-cell { max-width: 240px; }
+
+  td.title-cell a,
+  td.title-cell span {
+    display: block;
+    color: var(--ink);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  td.title-cell a:hover { color: var(--red); text-decoration: underline; }
+
+  td.metric-cell,
+  td.sub-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  td.metric-cell { color: var(--ink); }
+  td.sub-cell { color: var(--muted); }
+
+  /* ---------- 页脚 ---------- */
+  .foot {
+    border-top: 1px solid var(--rule);
+    padding: 16px 0 28px;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+
+  @media (max-width: 920px) {
+    .grid { grid-template-columns: 1fr; gap: 22px; }
+  }
+
+  @media (max-width: 640px) {
+    .masthead { flex-direction: column; align-items: flex-start; }
+    .mast-right { flex-direction: row; align-items: center; gap: 14px; }
+    .tabs { gap: 2px 18px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <h1>今日热榜</h1>
+      <p class="tagline">七个平台，一屏看完当下最热</p>
+    </div>
+    <div class="mast-right">
+      <p id="updated">正在读取…</p>
+      <button id="refreshBtn" class="refresh" type="button">刷新数据</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" aria-label="平台切换"></nav>
+
+  <main id="main">
+    <p class="loading">正在加载各平台榜单…</p>
+  </main>
+
+  <footer class="foot">数据来自各平台公开榜单接口 · 仅供课程学习使用</footer>
+</div>
+
+<script>
+  const state = { data: null, activeKey: null, refreshing: false };
+  const tabsEl = document.getElementById('tabs');
+  const mainEl = document.getElementById('main');
+  const updatedEl = document.getElementById('updated');
+  const refreshBtn = document.getElementById('refreshBtn');
+
+  // 把文本中的特殊字符转义，防止标题里出现 < > & 等符号把页面弄乱
+  function esc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+    ));
+  }
+
+  // 把指标数值格式化成好读的文字
+  function formatMetric(source, value) {
+    if (source.metric_kind === 'rank') return `第 ${value} 名`;
+    const num = Number(value) || 0;
+    if (source.metric_label === '评分') return num.toFixed(1);
+    if (num >= 1e8) return (num / 1e8).toFixed(1) + '亿';
+    if (num >= 1e4) return (num / 1e4).toFixed(1) + '万';
+    return String(num);
+  }
+
+  // 计算条形长度百分比：数值型按最大值缩放，排名型按名次递减
+  function barWidth(source, items, index, item) {
+    if (source.metric_kind === 'rank') {
+      return Math.max(6, ((items.length - index) / items.length) * 100).toFixed(1) + '%';
+    }
+    const max = Math.max(...items.map((x) => Number(x.metric_value) || 0), 1);
+    return Math.max(3, ((Number(item.metric_value) || 0) / max) * 100).toFixed(1) + '%';
+  }
+
+  // 生成标题链接（只有 http/https 链接才可点击）
+  function titleLink(item, cls) {
+    const url = String(item.url || '');
+    const text = esc(item.title || '（无标题）');
+    if (/^https?:\/\//.test(url)) {
+      return `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`;
+    }
+    return `<span class="${cls}">${text}</span>`;
+  }
+
+  // 根据当前数据重画整页（数据量很小，直接重画最简单）
+  function render() {
+    const data = state.data;
+    if (!data) return;
+
+    updatedEl.textContent = data.updated_at ? `更新于 ${data.updated_at}` : '尚未抓取数据';
+
+    tabsEl.innerHTML = data.sources.map((s) => {
+      const mark = s.error && s.items.length ? ' *' : ''; // 带 * 表示该平台最近一次刷新失败、显示旧数据
+      return `<button type="button" class="tab${s.key === state.activeKey ? ' active' : ''}"
+        data-key="${esc(s.key)}" aria-pressed="${s.key === state.activeKey}">${esc(s.name)}${mark}</button>`;
+    }).join('');
+
+    const src = data.sources.find((s) => s.key === state.activeKey) || data.sources[0];
+    if (!src) {
+      mainEl.innerHTML = '<p class="empty">还没有任何平台数据，点击右上角「刷新数据」。</p>';
+      return;
+    }
+
+    const items = src.items || [];
+    let html = '';
+
+    if (src.error) {
+      const stale = items.length && src.fetched_at ? `，当前显示 ${esc(src.fetched_at)} 的缓存数据` : '';
+      html += `<p class="notice">最近一次刷新失败：${esc(src.error)}${stale}</p>`;
+    }
+
+    if (!items.length) {
+      html += '<p class="empty">该平台暂无数据，点击右上角「刷新数据」重试。</p>';
+    } else {
+      const bars = items.map((item, idx) => {
+        const rank = item.rank ?? idx + 1;
+        return `<li class="row">
+          <span class="rank${idx < 3 ? ' top' : ''}">${String(rank).padStart(2, '0')}</span>
+          <div class="mid">
+            ${titleLink(item, 'title')}
+            <div class="track"><span class="fill" style="width:${barWidth(src, items, idx, item)}"></span></div>
+          </div>
+          <span class="value">${esc(formatMetric(src, item))}</span>
+        </li>`;
+      }).join('');
+
+      const rows = items.map((item, idx) => {
+        const rank = item.rank ?? idx + 1;
+        return `<tr>
+          <td class="rank-cell${idx < 3 ? ' top' : ''}">${esc(rank)}</td>
+          <td class="title-cell">${titleLink(item, 'tlink')}</td>
+          <td class="metric-cell">${esc(formatMetric(src, item))}</td>
+          <td class="sub-cell">${esc(item.subtitle || '—')}</td>
+        </tr>`;
+      }).join('');
+
+      html += `<div class="grid">
+        <section class="card">
+          <div class="card-head">
+            <h2>${esc(src.metric_label)} Top ${items.length}</h2>
+            <span class="stamp">抓取于 ${esc(src.fetched_at || '—')}</span>
+          </div>
+          <ol class="bars">${bars}</ol>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>榜单明细</h2></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>排名</th><th>标题</th><th>${esc(src.metric_label)}</th><th>补充</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </section>
+      </div>`;
+    }
+
+    mainEl.innerHTML = html;
+  }
+
+  // 首次打开：读取数据（没缓存的平台由服务端现场抓取）
+  async function load() {
+    try {
+      const res = await fetch('/api/data');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      state.data = await res.json();
+      state.activeKey = state.data.sources[0]?.key || null;
+      render();
+    } catch (err) {
+      mainEl.innerHTML = `<p class="empty">加载失败：${esc(err.message)}。请确认服务窗口没有关闭，然后刷新本页。</p>`;
+    }
+  }
+
+  // 切换平台标签
+  tabsEl.addEventListener('click', (event) => {
+    const btn = event.target.closest('button[data-key]');
+    if (!btn) return;
+    state.activeKey = btn.dataset.key;
+    render();
+  });
+
+  // 刷新数据：重新抓取全部平台
+  refreshBtn.addEventListener('click', async () => {
+    if (state.refreshing) return;
+    state.refreshing = true;
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = '刷新中…';
+    try {
+      const res = await fetch('/api/refresh', { method: 'POST' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      state.data = await res.json();
+      if (!state.activeKey) state.activeKey = state.data.sources[0]?.key || null;
+      render();
+    } catch (err) {
+      alert('刷新失败：' + err.message);
+    } finally {
+      state.refreshing = false;
+      refreshBtn.disabled = false;
+      refreshBtn.textContent = '刷新数据';
+    }
+  });
+
+  load();
+</script>
+</body>
+</html>

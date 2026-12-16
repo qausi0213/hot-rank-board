@@ -52,10 +52,10 @@ if errorlevel 1 (
 rem 安装失败则报错并退出
 
 :run
-rem === 第 3 步：运行主程序（抓取榜单 + 生成图表）===
-venv\Scripts\python.exe main.py run
+rem === 第 3 步：启动本地网页看板（多平台热榜，自动打开浏览器）===
+venv\Scripts\python.exe main.py web
 pause
-rem 窗口停住方便查看输出，按任意键关闭
+rem 窗口停住：网页服务运行期间不要关闭本窗口；按任意键关闭
 exit /b
 
 :nopython

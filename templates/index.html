@@ -396,7 +396,7 @@
             ${titleLink(item, 'title')}
             <div class="track"><span class="fill" style="width:${barWidth(src, items, idx, item)}"></span></div>
           </div>
-          <span class="value">${esc(formatMetric(src, item))}</span>
+          <span class="value">${esc(formatMetric(src, item.metric_value))}</span>
         </li>`;
       }).join('');
 
@@ -405,7 +405,7 @@
         return `<tr>
           <td class="rank-cell${idx < 3 ? ' top' : ''}">${esc(rank)}</td>
           <td class="title-cell">${titleLink(item, 'tlink')}</td>
-          <td class="metric-cell">${esc(formatMetric(src, item))}</td>
+          <td class="metric-cell">${esc(formatMetric(src, item.metric_value))}</td>
           <td class="sub-cell">${esc(item.subtitle || '—')}</td>
         </tr>`;
       }).join('');

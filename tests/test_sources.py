@@ -33,6 +33,13 @@ class TestMakeItem(unittest.TestCase):
         self.assertEqual(item["url"], "https://a.com")
         self.assertEqual(item["metric_value"], 100)
         self.assertEqual(item["subtitle"], "补充")
+        self.assertEqual(item["cover"], "")
+        self.assertEqual(item["desc"], "")
+
+    def test_cover_and_desc(self):
+        item = make_item(2, "标题", "https://a.com", 1, cover=" https://img/x.jpg ", desc="第一行\n  第二行\t")
+        self.assertEqual(item["cover"], "https://img/x.jpg")
+        self.assertEqual(item["desc"], "第一行 第二行")
 
 
 class TestParseBiliHot(unittest.TestCase):
@@ -56,13 +63,18 @@ class TestParseBiliHot(unittest.TestCase):
         }
 
     def test_normal(self):
-        items = parse_bili_hot(self._raw())
+        raw = self._raw()
+        raw["data"]["list"][0]["pic"] = "https://i0.hdslb.com/bfs/archive/x.jpg"
+        raw["data"]["list"][0]["desc"] = "视频简介"
+        items = parse_bili_hot(raw)
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0]["rank"], 1)
         self.assertEqual(items[0]["title"], "热门视频")
         self.assertEqual(items[0]["metric_value"], 5621358)
         self.assertEqual(items[0]["subtitle"], "UP主 · 游戏")
         self.assertEqual(items[0]["url"], "https://www.bilibili.com/video/BV1xx411c7mD")
+        self.assertEqual(items[0]["cover"], "https://i0.hdslb.com/bfs/archive/x.jpg")
+        self.assertEqual(items[0]["desc"], "视频简介")
 
     def test_bad_code_raises(self):
         """接口报错（code=-412）：应抛出 RuntimeError."""
@@ -190,11 +202,19 @@ class TestParseDouban(unittest.TestCase):
                 "url": "https://movie.douban.com/subject/1/",
                 "score": "9.7",
                 "vote_count": 42123,
+                "cover_url": "https://img3.doubanio.com/x.jpg",
+                "types": ["剧情", "犯罪"],
+                "regions": ["美国"],
+                "release_date": "1994-09-10",
+                "actors": ["演员A", "演员B"],
             }
         ]
         items = parse_douban(raw)
         self.assertEqual(items[0]["metric_value"], 9.7)
         self.assertEqual(items[0]["subtitle"], "42,123 人评价")
+        self.assertEqual(items[0]["cover"], "https://img3.doubanio.com/x.jpg")
+        self.assertIn("类型：剧情 / 犯罪", items[0]["desc"])
+        self.assertIn("上映：1994-09-10", items[0]["desc"])
 
 
 class TestParseNetease(unittest.TestCase):

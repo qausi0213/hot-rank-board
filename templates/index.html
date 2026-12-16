@@ -135,7 +135,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: 30px;
     align-items: start;
   }
@@ -250,7 +250,7 @@
 
   td.rank-cell.top { color: var(--red); }
 
-  td.title-cell { max-width: 240px; }
+  td.title-cell { max-width: 170px; }
 
   td.title-cell a,
   td.title-cell span {
@@ -264,10 +264,36 @@
 
   td.title-cell a:hover { color: var(--red); text-decoration: underline; }
 
-  td.metric-cell,
-  td.sub-cell { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  td.metric-cell { color: var(--ink); }
-  td.sub-cell { color: var(--muted); }
+  td.title-cell .t-sub { color: var(--muted); font-size: 0.76rem; margin-top: 3px; }
+
+  td.cover-cell { width: 68px; }
+
+  .thumb {
+    display: block;
+    width: 60px;
+    height: 38px;
+    background: var(--track);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+  td.desc-cell {
+    color: var(--muted);
+    font-size: 0.78rem;
+    line-height: 1.5;
+    min-width: 110px;
+  }
+
+  .desc-text {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  td.metric-cell { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
 
   /* ---------- 页脚 ---------- */
   .foot {
@@ -402,11 +428,18 @@
 
       const rows = items.map((item, idx) => {
         const rank = item.rank ?? idx + 1;
+        const cover = String(item.cover || '');
+        const thumb = cover
+          ? `<span class="thumb"><img src="/api/img?url=${encodeURIComponent(cover)}" alt="" loading="lazy" onerror="this.parentNode.style.display='none'"></span>`
+          : '';
+        const sub = item.subtitle ? `<span class="t-sub">${esc(item.subtitle)}</span>` : '';
+        const desc = item.desc ? `<div class="desc-text" title="${esc(item.desc)}">${esc(item.desc)}</div>` : '—';
         return `<tr>
           <td class="rank-cell${idx < 3 ? ' top' : ''}">${esc(rank)}</td>
-          <td class="title-cell">${titleLink(item, 'tlink')}</td>
+          <td class="cover-cell">${thumb}</td>
+          <td class="title-cell">${titleLink(item, 'tlink')}${sub}</td>
           <td class="metric-cell">${esc(formatMetric(src, item.metric_value))}</td>
-          <td class="sub-cell">${esc(item.subtitle || '—')}</td>
+          <td class="desc-cell">${desc}</td>
         </tr>`;
       }).join('');
 
@@ -422,7 +455,7 @@
           <div class="card-head"><h2>榜单明细</h2></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>排名</th><th>标题</th><th>${esc(src.metric_label)}</th><th>补充</th></tr></thead>
+              <thead><tr><th>排名</th><th>封面</th><th>标题 / 补充</th><th>${esc(src.metric_label)}</th><th>简介</th></tr></thead>
               <tbody>${rows}</tbody>
             </table>
           </div>

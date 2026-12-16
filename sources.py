@@ -1,7 +1,8 @@
 """多平台热榜抓取与归一化模块.
 
 负责从 7 个公开榜单接口抓取数据，并统一成同一种条目格式：
-    {"rank": int, "title": str, "url": str, "metric_value": int|float, "subtitle": str}
+    {"rank": int, "title": str, "url": str, "metric_value": int|float, "subtitle": str,
+     "cover": str, "desc": str}
 
 每个平台两个部分：
     parse_xxx(raw)  纯函数，只把接口返回的 JSON 整理成统一格式（方便单元测试）
@@ -25,12 +26,17 @@ HEADERS = {
     ),
 }
 TIMEOUT = 10  # 请求超时 10 秒，避免网络异常时卡死
-MAX_ITEMS = 10  # 每个平台只展示前 10 条
+MAX_ITEMS = 50  # 每个平台最多展示前 50 条（V2EX 官方接口只返回 10 条）
 
 
 def now_text() -> str:
     """返回当前时间字符串，统一用作抓取时间戳."""
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _clean_text(text: Any) -> str:
+    """把简介文本里的换行、制表符、连续空白压成单个空格."""
+    return " ".join(str(text or "").split())
 
 
 def make_item(
@@ -39,6 +45,8 @@ def make_item(
     url: str,
     metric_value: int | float,
     subtitle: str = "",
+    cover: str = "",
+    desc: str = "",
 ) -> dict[str, Any]:
     """构造一条统一格式的榜单数据."""
     return {
@@ -47,6 +55,8 @@ def make_item(
         "url": str(url),  # 原文/播放页链接
         "metric_value": metric_value,  # 热度指标数值（含义由所属平台的 metric_label 决定）
         "subtitle": str(subtitle).strip(),  # 附加信息（UP主、作者、歌手等）
+        "cover": str(cover).strip(),  # 封面图片 URL（没有封面的平台为空字符串）
+        "desc": _clean_text(desc),  # 内容简介（视频简介/电影信息/专辑名等）
     }
 
 
@@ -75,12 +85,26 @@ def fetch_raw_bili_hot() -> Any:
 
 
 def parse_bili_hot(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """解析 B站热门：复用 scraper.parse_items 的解析与 code 检查，再转统一格式."""
-    videos = scraper.parse_items(raw)  # 返回规整的视频字典列表（title/area/view/owner/url...）
-    return [  # 逐条转成统一格式：rank 编号，指标=播放量，附加信息=UP主 · 分区
-        make_item(i, v["title"], v["url"], v["view"], f'{v["owner"]} · {v["area"]}')
-        for i, v in enumerate(videos[:MAX_ITEMS], 1)
-    ]
+    """解析 B站热门：取 data.list 前 50 条；封面=pic，简介=desc."""
+    if raw.get("code") != 0:  # B站接口约定 code=0 才成功
+        raise RuntimeError(f"B站热门接口返回错误 code={raw.get('code')}")
+    videos = (raw.get("data") or {}).get("list") or []
+    out: list[dict[str, Any]] = []
+    for i, x in enumerate(videos[:MAX_ITEMS], 1):  # 逐条转成统一格式
+        stat = x.get("stat") or {}
+        owner = x.get("owner") or {}
+        out.append(
+            make_item(
+                i,
+                str(x.get("title", "")),
+                f"https://www.bilibili.com/video/{x.get('bvid', '')}",
+                int(stat.get("view", 0) or 0),
+                f"{owner.get('name', '')} · {x.get('tname', '')}",
+                cover=str(x.get("pic", "")),
+                desc=str(x.get("desc", "")),
+            )
+        )
+    return out
 
 
 # ============ 2. B站排行榜 ============
@@ -113,6 +137,8 @@ def parse_bili_rank(raw: dict[str, Any]) -> list[dict[str, Any]]:
                 f"https://www.bilibili.com/video/{x.get('bvid', '')}",
                 int(stat.get("view", 0) or 0),
                 f"{owner.get('name', '')} · {x.get('tname', '')}",
+                cover=str(x.get("pic", "")),
+                desc=str(x.get("desc", "")),
             )
         )
     return out
@@ -180,7 +206,15 @@ def parse_toutiao(raw: dict[str, Any]) -> list[dict[str, Any]]:
             metric = int(float(x.get("HotValue") or 0))
         except (TypeError, ValueError):
             metric = 0
-        out.append(make_item(len(out) + 1, title, str(x.get("Url", "")), metric, ""))
+        image = x.get("Image") or {}
+        cover = str(image.get("url", "")) if isinstance(image, dict) else ""
+        desc = str(x.get("LabelDesc") or "")  # 榜单标签说明，如「热点事件」
+        out.append(
+            make_item(
+                len(out) + 1, title, str(x.get("Url", "")), metric, "",
+                cover=cover, desc=desc,
+            )
+        )
     return out
 
 
@@ -215,6 +249,7 @@ def parse_v2ex(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 str(x.get("url", "")),
                 int(x.get("replies") or 0),
                 " · ".join(parts),
+                desc=str(x.get("content", "")),  # 帖子正文当简介
             )
         )
     return out
@@ -253,6 +288,20 @@ def parse_douban(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
         except (TypeError, ValueError):
             score = 0.0
         votes = int(x.get("vote_count") or 0)
+        parts = []  # 电影信息拼成简介：类型 / 地区 / 上映 / 主演
+        types = x.get("types") or []
+        if types:
+            parts.append("类型：" + " / ".join(str(t) for t in types))
+        regions = x.get("regions") or []
+        if regions:
+            parts.append("地区：" + " / ".join(str(r) for r in regions))
+        release = str(x.get("release_date") or "").strip()
+        if release:
+            parts.append("上映：" + release)
+        actors = x.get("actors") or []
+        if actors:
+            shown = " / ".join(str(a) for a in actors[:4])
+            parts.append("主演：" + shown + (" 等" if len(actors) > 4 else ""))
         out.append(
             make_item(
                 len(out) + 1,
@@ -260,6 +309,8 @@ def parse_douban(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 str(x.get("url", "")),
                 score,
                 f"{votes:,} 人评价",  # 千分位分隔，如 42,123 人评价
+                cover=str(x.get("cover_url", "")),
+                desc=" · ".join(parts),
             )
         )
     return out
@@ -291,6 +342,8 @@ def parse_netease(raw: dict[str, Any]) -> list[dict[str, Any]]:
         artists = x.get("artists") or []
         names = " / ".join(str(a.get("name", "")) for a in artists if a.get("name"))
         rank = len(out) + 1  # 网易云接口的 popularity 只有 5/100 这种无意义值，用榜单名次作指标
+        album = x.get("album") or {}
+        album_name = str(album.get("name", "")).strip()
         out.append(
             make_item(
                 rank,
@@ -298,6 +351,8 @@ def parse_netease(raw: dict[str, Any]) -> list[dict[str, Any]]:
                 f"https://music.163.com/#/song?id={x.get('id', '')}",
                 rank,
                 names,
+                cover=str(album.get("picUrl", "")),
+                desc=f"专辑：{album_name}" if album_name else "",
             )
         )
     return out

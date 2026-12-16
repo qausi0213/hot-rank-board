@@ -6,6 +6,8 @@
 
 from __future__ import annotations
 
+import hashlib  # 封面缓存文件的文件名（url → 哈希）
+import io  # 把下载到的图片字节交给 Pillow 处理
 import json  # 缓存读写用 JSON
 import os  # 系统默认方式打开 URL（Windows 的 os.startfile）
 import socket  # 探测空闲端口
@@ -15,16 +17,30 @@ import time  # 等待服务就绪
 import webbrowser  # 打开浏览器
 from concurrent.futures import ThreadPoolExecutor  # 并行抓取 7 个平台
 from pathlib import Path
+from urllib.parse import urlsplit  # 解析封面图 url 的域名
 
-from flask import Flask, jsonify, render_template
+import requests  # 服务端代抓封面图（绕过豆瓣等站点的防盗链）
+from flask import Flask, Response, abort, jsonify, render_template, request
+from PIL import Image  # 把封面缩成缩略图，减小传输体积
 
-from sources import SOURCES, fetch_source, now_text
+from sources import HEADERS, SOURCES, fetch_source, now_text
 
 BASE_DIR = Path(__file__).parent
 OUT_DIR = BASE_DIR / "output"
 CACHE_FILE = OUT_DIR / "hot_cache.json"  # 网页版自己的缓存文件（不覆盖原命令行版缓存）
 HOST = "127.0.0.1"  # 只监听本机，别人无法从外网访问
 DEFAULT_PORT = 8000
+
+# ============ 封面图代理相关配置 ============
+IMG_CACHE_DIR = OUT_DIR / "img_cache"  # 缩略图缓存目录（output 已在 .gitignore 里）
+IMG_SIZE = (240, 180)  # 缩略图最大宽高（像素）
+# 只代理这些站点的图片，避免 /api/img 被利用去请求任意地址
+IMG_REFERERS = {
+    "hdslb.com": "https://www.bilibili.com/",  # B站视频封面
+    "doubanio.com": "https://movie.douban.com/",  # 豆瓣电影海报（不带 Referer 会 418）
+    "music.126.net": "https://music.163.com/",  # 网易云音乐专辑封面
+    "toutiaoimg.com": "https://www.toutiao.com/",  # 今日头条配图
+}
 
 app = Flask(__name__, template_folder=str(BASE_DIR / "templates"))
 
@@ -102,6 +118,44 @@ def build_response(cache: dict) -> dict:
 def index():
     """首页：返回单页 HTML."""
     return render_template("index.html")
+
+
+def _image_referer(host: str) -> str | None:
+    """按图片域名找到对应的 Referer（不在白名单里返回 None）."""
+    for suffix, referer in IMG_REFERERS.items():
+        if host == suffix or host.endswith("." + suffix):
+            return referer
+    return None
+
+
+@app.get("/api/img")
+def api_img():
+    """封面图代理：服务端带 Referer 抓图 → 缩成缩略图 → 缓存到 output/img_cache."""
+    url = (request.args.get("url") or "").strip()
+    host = urlsplit(url).hostname or ""
+    referer = _image_referer(host) if url.startswith(("http://", "https://")) else None
+    if referer is None:
+        abort(400)  # 只允许白名单站点 + http(s)
+    cache_path = IMG_CACHE_DIR / (hashlib.sha256(url.encode("utf-8")).hexdigest()[:24] + ".jpg")
+    if not cache_path.exists():
+        try:
+            resp = requests.get(
+                url,
+                headers={"User-Agent": HEADERS["User-Agent"], "Referer": referer},
+                timeout=10,
+            )
+            resp.raise_for_status()
+            image = Image.open(io.BytesIO(resp.content)).convert("RGB")
+            image.thumbnail(IMG_SIZE)  # 等比缩小，不放大
+            IMG_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            image.save(cache_path, "JPEG", quality=82)
+        except Exception:
+            abort(404)  # 图片抓不到就返回 404，前端会隐藏这张图
+    return Response(
+        cache_path.read_bytes(),
+        mimetype="image/jpeg",
+        headers={"Cache-Control": "max-age=86400"},
+    )
 
 
 @app.get("/api/data")
@@ -205,7 +259,7 @@ def start_server() -> None:
     threading.Thread(
         target=open_browser_when_ready, args=(url, port), daemon=True
     ).start()
-    app.run(host=HOST, port=port, debug=False, use_reloader=False)
+    app.run(host=HOST, port=port, debug=False, use_reloader=False, threaded=True)
 
 
 if __name__ == "__main__":

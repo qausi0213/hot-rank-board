@@ -1,4 +1,4 @@
-# 多平台热榜爬虫与可视化（bili-hot-charts）
+# 多平台热榜爬虫与可视化（hot-rank-board）
 
 Python 课程期末项目：抓取 9 个平台的公开榜单，用本地网页看板一屏浏览；
 同时保留原命令行版（B站热门榜 + 四张 matplotlib 中文统计图）。
@@ -62,7 +62,7 @@ venv\Scripts\python.exe -m unittest discover -s tests -v
 ## 项目结构
 
 ```
-bili-hot-charts/
+hot-rank-board/
 ├── main.py           # 命令行入口（web / fetch / show / run）
 ├── web.py            # 本地网页服务（Flask 路由、缓存、并行抓取、自动开浏览器）
 ├── sources.py        # 9 个平台榜单抓取与解析（统一数据格式）

@@ -316,56 +316,72 @@ def parse_douban(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
-# ============ 7. 豆瓣近期电影（正在上映评分榜） ============
+# ============ 7. 豆瓣近年电影（近几年电影按评分排序） ============
 
-DOUBAN_RECENT_URL = "https://m.douban.com/rexxar/api/v2/subject_collection/movie_showing/items"
-DOUBAN_RECENT_PARAMS = {"os": "android", "for_mobile": 1, "start": 0, "count": MAX_ITEMS}
+DOUBAN_RECENT_URL = "https://movie.douban.com/j/new_search_subjects"
+DOUBAN_RECENT_YEARS = 5  # 「近几年」= 最近 5 年（含今年）
 
 
 def fetch_raw_douban_recent() -> Any:
-    """请求豆瓣「正在上映」接口，返回原始 JSON."""
-    return _get_json(
-        DOUBAN_RECENT_URL,
-        params=DOUBAN_RECENT_PARAMS,
-        headers={"Referer": "https://m.douban.com/movie/"},
-    )
+    """按年份请求最近几年的电影（每年按评分排序），合并成一个列表返回."""
+    current_year = datetime.now().year
+    out: list[dict[str, Any]] = []
+    for year in range(current_year, current_year - DOUBAN_RECENT_YEARS, -1):
+        data = _get_json(
+            DOUBAN_RECENT_URL,
+            params={"sort": "S", "range": "0,10", "tags": f"电影,{year}", "start": 0, "limit": MAX_ITEMS},
+            headers={"Referer": "https://movie.douban.com/explore"},
+        )
+        for x in (data or {}).get("data") or []:
+            if isinstance(x, dict):
+                out.append({**x, "_year": year})  # 记下所属年份，后面拼进附加信息
+    return out
 
 
-def parse_douban_recent(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """解析豆瓣正在上映：只保留有评分的电影，按评分从高到低排序；指标=评分，附加信息=评价人数."""
-    movies = raw.get("subject_collection_items") or []
-    rows: list[tuple[dict[str, Any], str, float, int]] = []
-    for x in movies:
+def parse_douban_recent(raw: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """解析豆瓣近年电影：合并去重，只保留有评分的，按评分从高到低排序；指标=评分."""
+    rows: list[tuple[str, str, float, dict[str, Any]]] = []
+    seen: set[str] = set()
+    for x in raw or []:
         if not isinstance(x, dict):
             continue
         title = str(x.get("title", "")).strip()
-        rating = x.get("rating") or {}
-        try:  # 评分和评价人数（部分新片还没出分，rating 为 None，会被跳过）
-            score = float(rating.get("value") or 0)
-            votes = int(rating.get("count") or 0)
-        except (TypeError, ValueError, AttributeError):
+        try:
+            score = float(x.get("rate") or 0)  # 评分是字符串（如 "9.3"），未出分的跳过
+        except (TypeError, ValueError):
+            score = 0.0
+        movie_id = str(x.get("id", ""))
+        if not title or score <= 0 or (movie_id and movie_id in seen):
             continue
-        if not title or score <= 0:
-            continue
-        rows.append((x, title, score, votes))
-    rows.sort(key=lambda row: (-row[2], -row[3]))  # 评分高在前；同分时评价人数多的在前
+        if movie_id:
+            seen.add(movie_id)
+        rows.append((title, movie_id, score, x))
+    rows.sort(key=lambda row: -row[2])  # 评分高在前
     out: list[dict[str, Any]] = []
-    for x, title, score, votes in rows[:MAX_ITEMS]:
-        cover = x.get("cover") or {}
-        cover_url = str(cover.get("url", "")) if isinstance(cover, dict) else ""
-        desc = _clean_text(x.get("info") or "")  # 国家 / 类型 / 导演 / 主演
-        release = str(x.get("release_date") or "").strip()
-        if release:
-            desc = f"{desc} · 上映：{release}" if desc else f"上映：{release}"
+    for title, movie_id, score, x in rows[:MAX_ITEMS]:
+        year = x.get("_year")
+        directors = [str(d) for d in (x.get("directors") or []) if d]
+        casts = [str(c) for c in (x.get("casts") or []) if c]
+        subtitle_parts = []
+        if year:
+            subtitle_parts.append(f"{year} 年")
+        if directors:
+            subtitle_parts.append(directors[0])
+        desc_parts = []
+        if directors:
+            desc_parts.append("导演：" + " / ".join(directors))
+        if casts:
+            shown = " / ".join(casts[:4])
+            desc_parts.append("主演：" + shown + (" 等" if len(casts) > 4 else ""))
         out.append(
             make_item(
                 len(out) + 1,
                 title,
-                f"https://movie.douban.com/subject/{x.get('id', '')}/",
+                str(x.get("url", "")) or f"https://movie.douban.com/subject/{movie_id}/",
                 score,
-                f"{votes:,} 人评价",
-                cover=cover_url,
-                desc=desc,
+                " · ".join(subtitle_parts),
+                cover=str(x.get("cover", "")),
+                desc=" · ".join(desc_parts),
             )
         )
     return out
@@ -466,7 +482,7 @@ SOURCES: list[dict[str, Any]] = [
     },
     {
         "key": "douban_recent",
-        "name": "豆瓣近期电影",
+        "name": "豆瓣近年电影",
         "metric_label": "评分",
         "metric_kind": "value",
         "parser": parse_douban_recent,

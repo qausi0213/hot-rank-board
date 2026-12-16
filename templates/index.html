@@ -30,7 +30,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
 
   /* ---------- 报头 ---------- */
   .masthead {
@@ -135,7 +135,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr);
     gap: 30px;
     align-items: start;
   }
@@ -287,10 +287,9 @@
   }
 
   .desc-text {
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   td.metric-cell { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }

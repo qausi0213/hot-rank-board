@@ -463,7 +463,30 @@
     }
 
     mainEl.innerHTML = html;
+    alignRows();
   }
+
+  // 让左栏条形图每一行与右侧榜单表格的对应行等高、上下对齐
+  function alignRows() {
+    const barsEl = mainEl.querySelector('.bars');
+    const tbody = mainEl.querySelector('.table-wrap tbody');
+    if (!barsEl || !tbody) return;
+    const lis = Array.from(barsEl.querySelectorAll('.row'));
+    const trs = Array.from(tbody.querySelectorAll('tr'));
+    lis.forEach((li) => { li.style.height = ''; }); // 先清掉旧高度再重新测量
+    barsEl.style.paddingTop = '6px'; // 恢复 CSS 默认值，避免重复累加
+    if (!lis.length || lis.length !== trs.length) return;
+    // 第 1 步：补齐顶部偏移（右边表格有表头，左边没有）
+    const gap = trs[0].getBoundingClientRect().top - lis[0].getBoundingClientRect().top;
+    barsEl.style.paddingTop = (6 + gap) + 'px';
+    // 第 2 步：每一行的高度都取右侧同序号表格行的高度
+    trs.forEach((tr, i) => {
+      lis[i].style.height = tr.getBoundingClientRect().height + 'px';
+    });
+  }
+
+  // 窗口大小变化时，右侧简介换行数会变，重新对齐一次
+  window.addEventListener('resize', () => { if (state.data) alignRows(); });
 
   // 首次打开：读取数据（没缓存的平台由服务端现场抓取）
   async function load() {
